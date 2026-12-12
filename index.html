@@ -783,6 +783,8 @@
       </nav>
 
       <div class="backup-actions">
+        <span id="cloud-status-badge" class="btn-header-sec" style="cursor:default;" title="Estado da sincronização com o Supabase">☁️ Nuvem: A iniciar...</span>
+        <button class="btn-header-sec" onclick="syncNowWithCloud()" title="Forçar sincronização com o Supabase agora">🔄 Sincronizar</button>
         <button class="btn-header-sec" onclick="exportBackupJSON()" title="Baixar backup completo em JSON">⬇️ Backup JSON</button>
         <button class="btn-header-sec" onclick="exportSalesCSV()" title="Exportar histórico de vendas em CSV">📄 Vendas CSV</button>
         <label class="btn-header-sec" style="cursor:pointer;" title="Restaurar backup JSON">
@@ -1412,34 +1414,141 @@
     let chartVendasInstance = null;
     let chartGastosInstance = null;
 
-    // ==================== INICIALIZAÇÃO & STORAGE ====================
+    // ==================== INICIALIZAÇÃO & STORAGE (LOCAL + SUPABASE) ====================
+    const SUPABASE_URL = "https://nqlyrnrhzvffdfabxjjy.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_YlbrlwueegspINaFgtCKSg_gFc3VHq-";
+    const SUPABASE_ROW_ID = "default_workspace";
+
+    let _cloudSaveTimer = null;
+    let _isSyncingCloud = false;
+
+    function setCloudStatus(text, isError = false) {
+      const el = document.getElementById("cloud-status-badge");
+      if (!el) return;
+      el.textContent = text;
+      el.style.borderColor = isError ? "#F87171" : "rgba(74, 222, 128, 0.45)";
+      el.style.color = isError ? "#FCA5A5" : "#86EFAC";
+    }
+
+    function applyParsedState(parsed) {
+      if (!parsed) return;
+      appState = {
+        config: parsed.config || { potenciaW: 390, tarifaKwh: 0.90329 },
+        estoque: Array.isArray(parsed.estoque) ? parsed.estoque : [],
+        modelos: Array.isArray(parsed.modelos) ? parsed.modelos : [],
+        vendas: Array.isArray(parsed.vendas) ? parsed.vendas : []
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+
+      const potEl = document.getElementById("cfg-potencia");
+      const tarEl = document.getElementById("cfg-tarifa");
+      if (potEl) potEl.value = appState.config.potenciaW;
+      if (tarEl) tarEl.value = appState.config.tarifaKwh;
+      updateEnergyDisplay();
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
-          const parsed = JSON.parse(raw);
-          appState = {
-            config: parsed.config || { potenciaW: 390, tarifaKwh: 0.90329 },
-            estoque: Array.isArray(parsed.estoque) ? parsed.estoque : [],
-            modelos: Array.isArray(parsed.modelos) ? parsed.modelos : [],
-            vendas: Array.isArray(parsed.vendas) ? parsed.vendas : []
-          };
+          applyParsedState(JSON.parse(raw));
         }
       } catch (e) {
-        console.error("Erro ao carregar dados:", e);
+        console.error("Erro ao carregar dados locais:", e);
       }
 
-      document.getElementById("cfg-potencia").value = appState.config.potenciaW;
-      document.getElementById("cfg-tarifa").value = appState.config.tarifaKwh;
-      updateEnergyDisplay();
-
       const today = getTodayISO();
-      document.getElementById("est-data").value = today;
-      document.getElementById("venda-data").value = today;
+      const estDataEl = document.getElementById("est-data");
+      const vndDataEl = document.getElementById("venda-data");
+      if (estDataEl && !estDataEl.value) estDataEl.value = today;
+      if (vndDataEl && !vndDataEl.value) vndDataEl.value = today;
+    }
+
+    async function pushStateToSupabase() {
+      if (!SUPABASE_URL || !SUPABASE_KEY || _isSyncingCloud) return;
+      _isSyncingCloud = true;
+      setCloudStatus("☁️ A guardar...");
+      try {
+        const endpoint = `${SUPABASE_URL}/rest/v1/ignite_state?on_conflict=id`;
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": SUPABASE_KEY,
+            "Authorization": `Bearer ${SUPABASE_KEY}`,
+            "Prefer": "resolution=merge-duplicates,return=minimal"
+          },
+          body: JSON.stringify([{
+            id: SUPABASE_ROW_ID,
+            data: appState,
+            updated_at: new Date().toISOString()
+          }])
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(`HTTP ${res.status}: ${errText}`);
+        }
+        setCloudStatus("☁️ Sincronizado");
+      } catch (err) {
+        console.error("Falha ao salvar no Supabase:", err);
+        setCloudStatus("⚠️ Erro nuvem (local ativo)", true);
+      } finally {
+        _isSyncingCloud = false;
+      }
+    }
+
+    async function pullStateFromSupabase() {
+      if (!SUPABASE_URL || !SUPABASE_KEY) return false;
+      setCloudStatus("☁️ A carregar nuvem...");
+      try {
+        const endpoint = `${SUPABASE_URL}/rest/v1/ignite_state?id=eq.${encodeURIComponent(SUPABASE_ROW_ID)}&select=data,updated_at`;
+        const res = await fetch(endpoint, {
+          method: "GET",
+          headers: {
+            "apikey": SUPABASE_KEY,
+            "Authorization": `Bearer ${SUPABASE_KEY}`
+          }
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(`HTTP ${res.status}: ${errText}`);
+        }
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length > 0 && rows[0].data) {
+          applyParsedState(rows[0].data);
+          renderAll();
+          setCloudStatus("☁️ Sincronizado");
+          return true;
+        }
+
+        // Se ainda não há registo na nuvem mas há dados locais, envia-os
+        const hasLocal = (appState.estoque && appState.estoque.length > 0) ||
+                         (appState.modelos && appState.modelos.length > 0) ||
+                         (appState.vendas && appState.vendas.length > 0);
+        if (hasLocal) {
+          await pushStateToSupabase();
+        } else {
+          setCloudStatus("☁️ Nuvem pronta");
+        }
+        return false;
+      } catch (err) {
+        console.error("Falha ao ler do Supabase:", err);
+        setCloudStatus("⚠️ Offline / Erro nuvem", true);
+        return false;
+      }
+    }
+
+    async function syncNowWithCloud() {
+      await pullStateFromSupabase();
+      showToast("Sincronização com a nuvem concluída!");
     }
 
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      clearTimeout(_cloudSaveTimer);
+      _cloudSaveTimer = setTimeout(() => {
+        pushStateToSupabase();
+      }, 250);
     }
 
     function getTodayISO() {
@@ -3068,6 +3177,7 @@
 
     loadState();
     renderAll();
+    pullStateFromSupabase();
   </script>
 </body>
 </html>
