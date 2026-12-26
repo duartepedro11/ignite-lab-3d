@@ -460,9 +460,21 @@
 
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 16px;
       margin-bottom: 24px;
+    }
+
+    @media (max-width: 1100px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 600px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
     }
 
     .kpi-card {
@@ -519,9 +531,15 @@
     }
 
     .charts-stack {
-      display: flex;
-      flex-direction: column;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 20px;
+    }
+
+    @media (max-width: 960px) {
+      .charts-stack {
+        grid-template-columns: 1fr;
+      }
     }
 
     .chart-box {
@@ -780,18 +798,8 @@
         <button class="nav-btn" onclick="switchTab('calculadora', this)">🧮 Calculadora 3D</button>
         <button class="nav-btn" onclick="switchTab('modelos', this)">🗂️ Modelos Salvos</button>
         <button class="nav-btn" onclick="switchTab('vendas', this)">💰 Histórico de Vendas</button>
+        <button class="nav-btn" onclick="switchTab('backup', this)">☁️ Backup</button>
       </nav>
-
-      <div class="backup-actions">
-        <span id="cloud-status-badge" class="btn-header-sec" style="cursor:default;" title="Estado da sincronização com o Supabase">☁️ Nuvem: A iniciar...</span>
-        <button class="btn-header-sec" onclick="syncNowWithCloud()" title="Forçar sincronização com o Supabase agora">🔄 Sincronizar</button>
-        <button class="btn-header-sec" onclick="exportBackupJSON()" title="Baixar backup completo em JSON">⬇️ Backup JSON</button>
-        <button class="btn-header-sec" onclick="exportSalesCSV()" title="Exportar histórico de vendas em CSV">📄 Vendas CSV</button>
-        <label class="btn-header-sec" style="cursor:pointer;" title="Restaurar backup JSON">
-          ⬆️ Restaurar
-          <input type="file" accept=".json" style="display:none;" onchange="importBackupJSON(event)" />
-        </label>
-      </div>
     </div>
   </header>
 
@@ -812,40 +820,52 @@
         </div>
       </div>
 
-      <!-- Cards de KPIs -->
+      <!-- Cards de KPIs (8 cards: 2 linhas x 4 colunas) -->
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label">Vendas Realizadas</div>
+          <div class="kpi-label">1. Vendas Realizadas</div>
           <div class="kpi-value" id="kpi-qtd-vendas">0</div>
           <div class="kpi-sub" id="kpi-sub-pedidos">0 lançamentos no período</div>
         </div>
 
         <div class="kpi-card">
-          <div class="kpi-label">Faturamento (Vendido)</div>
+          <div class="kpi-label">2. Faturamento (Vendido)</div>
           <div class="kpi-value" id="kpi-faturamento">R$ 0,00</div>
           <div class="kpi-sub">Receita bruta de vendas</div>
         </div>
 
         <div class="kpi-card profit">
-          <div class="kpi-label">Lucro Líquido</div>
+          <div class="kpi-label">3. Lucro Líquido</div>
           <div class="kpi-value" id="kpi-lucro" style="color:var(--green-text);">R$ 0,00</div>
           <div class="kpi-sub">Venda − Custo Ajustado</div>
         </div>
 
         <div class="kpi-card profit">
-          <div class="kpi-label">% de Lucro (Margem)</div>
+          <div class="kpi-label">4. % de Lucro (Margem)</div>
           <div class="kpi-value" id="kpi-margem">0,0%</div>
           <div class="kpi-sub">Lucro ÷ Faturamento</div>
         </div>
 
         <div class="kpi-card expense">
-          <div class="kpi-label">Gasto de Produção</div>
+          <div class="kpi-label">5. Gasto de Produção</div>
           <div class="kpi-value" id="kpi-gasto-producao" style="color:var(--brand-red);">R$ 0,00</div>
-          <div class="kpi-sub">Custo ajustado das peças vendidas</div>
+          <div class="kpi-sub">Soma total gasta nas vendas (Custo Aj.)</div>
+        </div>
+
+        <div class="kpi-card" style="--accent:var(--brand-amber);">
+          <div class="kpi-label">6. Gasto Energético</div>
+          <div class="kpi-value" id="kpi-gasto-energia" style="color:#B45309;">R$ 0,00</div>
+          <div class="kpi-sub">Energia consumida nas vendas</div>
+        </div>
+
+        <div class="kpi-card expense">
+          <div class="kpi-label">7. Manutenção e Taxa de Falha</div>
+          <div class="kpi-value" id="kpi-manut-falha" style="color:var(--orange-text);">R$ 0,00</div>
+          <div class="kpi-sub" id="kpi-sub-manut-falha">Manut.: R$ 0,00 • Falha: R$ 0,00</div>
         </div>
 
         <div class="kpi-card invest">
-          <div class="kpi-label">Investimento em Estoque</div>
+          <div class="kpi-label">8. Investimento em Estoque</div>
           <div class="kpi-value" id="kpi-investimento" style="color:#1D4ED8;">R$ 0,00</div>
           <div class="kpi-sub">Total comprado em insumos no período</div>
         </div>
@@ -1281,7 +1301,10 @@
       <div class="card">
         <div class="card-header">
           <div class="card-title"><span class="title-pill"></span>Catálogo de Modelos Salvos</div>
-          <button class="btn-yellow" onclick="switchTabByName('calculadora')">+ Novo Cálculo de Modelo</button>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <input type="text" id="filter-modelos-search" class="form-control" style="min-width:240px; height:38px;" placeholder="🔍 Buscar modelo, material ou cor..." oninput="renderModelosTable()" />
+            <button class="btn-yellow" onclick="switchTabByName('calculadora')">+ Novo Cálculo de Modelo</button>
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -1325,6 +1348,7 @@
           <div class="form-grid" style="align-items:end;">
             <div class="form-group" style="grid-column: span 2;">
               <label style="color:#451A03;">Produto ou Kit Vendido (Modelos Salvos)</label>
+              <input type="text" id="venda-modelo-search" class="form-control" style="margin-bottom:6px; background:#FFFBEB;" placeholder="🔍 Digite para filtrar o produto ou kit..." oninput="filterVendaModelSelect()" />
               <select id="venda-modelo-select" class="form-control" required onchange="onVendaModelChange()">
                 <option value="">Selecione um modelo ou kit cadastrado...</option>
               </select>
@@ -1363,7 +1387,15 @@
       <div class="card">
         <div class="card-header">
           <div class="card-title"><span class="title-pill"></span>Histórico de Vendas Realizadas</div>
-          <span class="badge badge-dark" id="total-vendas-badge">0 vendas registradas</span>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <input type="text" id="filter-vendas-search" class="form-control" style="height:36px; min-width:190px;" placeholder="🔍 Buscar produto..." oninput="renderVendasTable()" />
+            <label style="font-size:12px; font-weight:700; color:var(--text-secondary);">De:</label>
+            <input type="date" id="filter-vendas-inicio" class="form-control" style="height:36px;" onchange="renderVendasTable()" />
+            <label style="font-size:12px; font-weight:700; color:var(--text-secondary);">Até:</label>
+            <input type="date" id="filter-vendas-fim" class="form-control" style="height:36px;" onchange="renderVendasTable()" />
+            <button type="button" class="btn-outline" style="height:36px;" onclick="clearVendasFilters()">Limpar</button>
+            <span class="badge badge-dark" id="total-vendas-badge">0 vendas registradas</span>
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -1384,6 +1416,52 @@
             </thead>
             <tbody id="tbody-vendas"></tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ================= ABA 6: BACKUP & NUVEM ================= -->
+    <section id="tab-backup" class="tab-page">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title"><span class="title-pill"></span>Sincronização na Nuvem (Supabase)</div>
+          <span id="cloud-status-badge" class="badge badge-dark" style="font-size:13px; padding:6px 14px;">☁️ Nuvem: A iniciar...</span>
+        </div>
+        <p style="font-size:14px; color:var(--text-secondary); margin-bottom:18px;">
+          Todos os seus dados (compras, estoque, modelos salvos, kits e histórico de vendas) são salvos localmente no navegador e sincronizados automaticamente com o banco de dados na nuvem (Supabase).
+        </p>
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+          <button type="button" class="btn-yellow" onclick="syncNowWithCloud()">🔄 Sincronizar Agora com a Nuvem</button>
+          <button type="button" class="btn-outline" onclick="pushStateToSupabase().then(() => showToast('Envio para a nuvem concluído!'))">⬆️ Forçar Envio para a Nuvem</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title"><span class="title-pill"></span>Backup Local e Exportação de Dados</div>
+        </div>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:16px;">
+          <div style="border:1px solid var(--border-soft); border-radius:var(--radius-md); padding:18px; background:var(--bg-subtle);">
+            <h3 style="font-size:15px; margin-bottom:6px;">⬇️ Baixar Backup Completo (JSON)</h3>
+            <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">Salva uma cópia completa de todas as configurações, estoque, modelos e vendas no seu computador.</p>
+            <button type="button" class="btn-primary" style="width:100%;" onclick="exportBackupJSON()">Baixar Backup JSON</button>
+          </div>
+
+          <div style="border:1px solid var(--border-soft); border-radius:var(--radius-md); padding:18px; background:var(--bg-subtle);">
+            <h3 style="font-size:15px; margin-bottom:6px;">⬆️ Restaurar Backup (JSON)</h3>
+            <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">Importa um arquivo `.json` salvo anteriormente e atualiza automaticamente o sistema e a nuvem.</p>
+            <label class="btn-yellow" style="width:100%; cursor:pointer;">
+              Selecionar Arquivo JSON
+              <input type="file" accept=".json" style="display:none;" onchange="importBackupJSON(event)" />
+            </label>
+          </div>
+
+          <div style="border:1px solid var(--border-soft); border-radius:var(--radius-md); padding:18px; background:var(--bg-subtle);">
+            <h3 style="font-size:15px; margin-bottom:6px;">📄 Exportar Vendas (CSV)</h3>
+            <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">Gera uma planilha CSV compatível com Microsoft Excel contendo todo o histórico de vendas e lucros.</p>
+            <button type="button" class="btn-outline" style="width:100%; height:42px; font-weight:700;" onclick="exportSalesCSV()">Exportar Vendas CSV</button>
+          </div>
         </div>
       </div>
     </section>
@@ -1426,8 +1504,15 @@
       const el = document.getElementById("cloud-status-badge");
       if (!el) return;
       el.textContent = text;
-      el.style.borderColor = isError ? "#F87171" : "rgba(74, 222, 128, 0.45)";
-      el.style.color = isError ? "#FCA5A5" : "#86EFAC";
+      if (isError) {
+        el.className = "badge badge-red";
+      } else if (text.includes("Sincronizado") || text.includes("pronta")) {
+        el.className = "badge badge-green";
+      } else {
+        el.className = "badge badge-yellow";
+      }
+      el.style.fontSize = "13px";
+      el.style.padding = "6px 14px";
     }
 
     function applyParsedState(parsed) {
@@ -1614,7 +1699,7 @@
 
     function switchTabByName(tabId) {
       const btns = Array.from(document.querySelectorAll(".nav-btn"));
-      const mapIdx = { dashboard: 0, estoque: 1, calculadora: 2, modelos: 3, vendas: 4 };
+      const mapIdx = { dashboard: 0, estoque: 1, calculadora: 2, modelos: 3, vendas: 4, backup: 5 };
       switchTab(tabId, btns[mapIdx[tabId]]);
     }
 
@@ -2196,8 +2281,22 @@
       const inputFinal = document.getElementById("calc-valor-final");
       if (inputFinal) inputFinal.value = "";
       calcSelectedAddons = [];
+      document.getElementById("calc-addon-qty").value = "1";
+      document.getElementById("calc-addon-select").value = "";
+      // Desmarca explicitamente todas as cores e limpa os inputs de gramas
+      document.querySelectorAll('input[name="calc-cor-cb"]').forEach(cb => {
+        cb.checked = false;
+        const chip = cb.closest(".color-chip");
+        if (chip) {
+          chip.classList.remove("checked");
+          const gInput = chip.querySelector(".color-gram-input");
+          const gUnit = chip.querySelector(".color-gram-unit");
+          if (gInput) { gInput.value = ""; gInput.style.display = "none"; }
+          if (gUnit) { gUnit.style.display = "none"; }
+        }
+      });
       onCalcMaterialChange();
-      refreshCalculatorOptions();
+      refreshCalculatorOptions({});
       renderCalcAddonsList();
       recalculateProduct();
     }
@@ -2584,7 +2683,22 @@
         return;
       }
 
-      tbody.innerHTML = appState.modelos.map(m => {
+      const q = (document.getElementById("filter-modelos-search")?.value || "").trim().toLowerCase();
+      const filtered = q
+        ? appState.modelos.filter(m => {
+            const coresStr = Array.isArray(m.cores) ? m.cores.join(" ").toLowerCase() : "";
+            return (m.modelo || "").toLowerCase().includes(q) ||
+                   (m.material || "").toLowerCase().includes(q) ||
+                   coresStr.includes(q);
+          })
+        : appState.modelos;
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:24px; color:var(--text-muted);">Nenhum modelo encontrado para "${q}".</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(m => {
         const coresTxt = m.cores && m.cores.length ? m.cores.join(", ") : "-";
         const addTxt = m.adicionais && m.adicionais.length
           ? m.adicionais.map(a => `${a.nome} (${a.qtdUsada}${a.unidade})`).join(", ")
@@ -2684,18 +2798,34 @@
 
     // ==================== ABA 5: VENDAS & BAIXA DE ESTOQUE ADICIONAL ====================
     function refreshVendaModelSelect() {
+      filterVendaModelSelect();
+    }
+
+    function filterVendaModelSelect() {
       const sel = document.getElementById("venda-modelo-select");
+      if (!sel) return;
       const currentVal = sel.value;
+      const q = (document.getElementById("venda-modelo-search")?.value || "").trim().toLowerCase();
       if (!appState.modelos.length) {
         sel.innerHTML = `<option value="">Nenhum modelo ou kit cadastrado (salve na Calculadora primeiro)</option>`;
         return;
       }
+      const list = q
+        ? appState.modelos.filter(m => (m.modelo || "").toLowerCase().includes(q))
+        : appState.modelos;
+      if (!list.length) {
+        sel.innerHTML = `<option value="">Nenhum produto encontrado para "${q}"</option>`;
+        previewVendaInfo();
+        return;
+      }
       sel.innerHTML = `<option value="">Selecione um modelo ou kit cadastrado...</option>` +
-        appState.modelos.map(m => {
+        list.map(m => {
           const prefix = m.isKit ? "[KIT] " : "";
           return `<option value="${m.id}">${prefix}${m.modelo} — Venda: ${formatBRL(m.valorVenda)} (Custo Aj.: ${formatBRL(m.custoAjustado)})</option>`;
         }).join("");
-      if (currentVal) sel.value = currentVal;
+      if (currentVal && list.some(m => m.id === currentVal)) {
+        sel.value = currentVal;
+      }
       previewVendaInfo();
     }
 
@@ -2791,7 +2921,16 @@
       const valorVendaUnit = !isNaN(valorUnitRaw) && valorUnitRaw >= 0 ? valorUnitRaw : Number(modeloObj.valorVenda);
       const subtotal = valorVendaUnit * qtd;
       const totalVenda = Math.max(0, subtotal - desconto);
-      const totalCustoAjustado = modeloObj.custoAjustado * qtd;
+      const custoRealUnit = Number(modeloObj.custoReal) || 0;
+      const custoAjustadoUnit = Number(modeloObj.custoAjustado) || 0;
+      const energiaUnit = Number(modeloObj.custoEnergia) || 0;
+      const manutUnit = GASTO_PRODUCAO_FIXO;
+      const falhaUnit = Math.max(0, custoAjustadoUnit - custoRealUnit);
+
+      const totalCustoAjustado = custoAjustadoUnit * qtd;
+      const totalEnergia = energiaUnit * qtd;
+      const totalManut = manutUnit * qtd;
+      const totalFalha = falhaUnit * qtd;
       const lucro = totalVenda - totalCustoAjustado;
       const margemPerc = totalVenda > 0 ? (lucro / totalVenda) * 100 : 0;
 
@@ -2800,7 +2939,6 @@
         if (idx !== -1) {
           const oldVenda = appState.vendas[idx];
           const oldModelo = appState.modelos.find(m => m.id === oldVenda.modeloId);
-          // Estorna estoque adicional da venda anterior e aplica o novo
           if (oldModelo) applyAdditionalStockDelta(oldModelo, -oldVenda.qtd);
           applyAdditionalStockDelta(modeloObj, qtd);
 
@@ -2812,9 +2950,16 @@
             qtd,
             valorVendaUnit,
             desconto,
-            custoAjustadoUnit: modeloObj.custoAjustado,
+            custoRealUnit,
+            custoAjustadoUnit,
+            energiaUnit,
+            manutUnit,
+            falhaUnit,
             totalVenda,
             totalCustoAjustado,
+            totalEnergia,
+            totalManut,
+            totalFalha,
             lucro,
             margemPerc,
             dataVenda
@@ -2822,7 +2967,6 @@
         }
         showToast("Venda atualizada!");
       } else {
-        // Desconta apenas os produtos adicionais do estoque
         applyAdditionalStockDelta(modeloObj, qtd);
 
         appState.vendas.push({
@@ -2833,9 +2977,16 @@
           qtd,
           valorVendaUnit,
           desconto,
-          custoAjustadoUnit: modeloObj.custoAjustado,
+          custoRealUnit,
+          custoAjustadoUnit,
+          energiaUnit,
+          manutUnit,
+          falhaUnit,
           totalVenda,
           totalCustoAjustado,
+          totalEnergia,
+          totalManut,
+          totalFalha,
           lucro,
           margemPerc,
           dataVenda
@@ -2892,17 +3043,38 @@
       document.getElementById("venda-preview-line").textContent = "";
     }
 
+    function clearVendasFilters() {
+      const s = document.getElementById("filter-vendas-search");
+      const i = document.getElementById("filter-vendas-inicio");
+      const f = document.getElementById("filter-vendas-fim");
+      if (s) s.value = "";
+      if (i) i.value = "";
+      if (f) f.value = "";
+      renderVendasTable();
+    }
+
     function renderVendasTable() {
       const tbody = document.getElementById("tbody-vendas");
-      const totalPecas = appState.vendas.reduce((acc, v) => acc + v.qtd, 0);
+      const q = (document.getElementById("filter-vendas-search")?.value || "").trim().toLowerCase();
+      const dtIni = document.getElementById("filter-vendas-inicio")?.value || "";
+      const dtFim = document.getElementById("filter-vendas-fim")?.value || "";
+
+      const filtered = appState.vendas.filter(v => {
+        if (q && !(v.modeloNome || "").toLowerCase().includes(q)) return false;
+        if (dtIni && (v.dataVenda || "") < dtIni) return false;
+        if (dtFim && (v.dataVenda || "") > dtFim) return false;
+        return true;
+      });
+
+      const totalPecas = filtered.reduce((acc, v) => acc + (v.qtd || 0), 0);
       document.getElementById("total-vendas-badge").textContent = `${totalPecas} item(ns) vendido(s)`;
 
-      if (!appState.vendas.length) {
-        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:24px; color:var(--text-muted);">Nenhuma venda lançada ainda. Utilize o banner acima para registrar sua primeira venda.</td></tr>`;
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:24px; color:var(--text-muted);">Nenhuma venda encontrada para os filtros selecionados.</td></tr>`;
         return;
       }
 
-      const sorted = [...appState.vendas].sort((a, b) => (b.dataVenda || "").localeCompare(a.dataVenda || ""));
+      const sorted = [...filtered].sort((a, b) => (b.dataVenda || "").localeCompare(a.dataVenda || ""));
       tbody.innerHTML = sorted.map(v => {
         const descVal = Number(v.desconto) || 0;
         const kitBadge = v.isKit ? `<span class="badge badge-green" style="margin-right:5px;">KIT</span>` : "";
@@ -2964,12 +3136,48 @@
       const margem = faturamento > 0 ? (lucro / faturamento) * 100 : 0;
       const investimentoEstoque = filteredCompras.reduce((acc, e) => acc + (e.valorTotal || 0), 0);
 
+      let gastoEnergia = 0;
+      let totalManutencao = 0;
+      let totalFalha = 0;
+
+      filteredVendas.forEach(v => {
+        const qtd = Number(v.qtd) || 0;
+        const mod = appState.modelos.find(m => m.id === v.modeloId);
+
+        // Energia da venda (usa valor salvo na venda ou busca no modelo salvo para vendas antigas)
+        if (typeof v.totalEnergia === "number") {
+          gastoEnergia += v.totalEnergia;
+        } else if (mod) {
+          gastoEnergia += (Number(mod.custoEnergia) || 0) * qtd;
+        }
+
+        // Taxa de manutenção fixa: R$ 0,45 x quantidade de peças vendidas
+        totalManutencao += GASTO_PRODUCAO_FIXO * qtd;
+
+        // Taxa de falha (20%): soma individual de cada venda (respeitando o custo real de cada modelo)
+        if (typeof v.totalFalha === "number") {
+          totalFalha += v.totalFalha;
+        } else if (mod) {
+          const falhaUnit = Math.max(0, (Number(mod.custoAjustado) || 0) - (Number(mod.custoReal) || 0));
+          totalFalha += falhaUnit * qtd;
+        } else if (v.custoAjustadoUnit) {
+          // fallback para venda antiga sem modelo correspondente: custoAjustado = custoReal * 1.20
+          const falhaUnit = v.custoAjustadoUnit - (v.custoAjustadoUnit / 1.20);
+          totalFalha += falhaUnit * qtd;
+        }
+      });
+
+      const totalManutFalha = totalManutencao + totalFalha;
+
       document.getElementById("kpi-qtd-vendas").textContent = qtdPecasVendidas;
       document.getElementById("kpi-sub-pedidos").textContent = `${filteredVendas.length} lançamento(s) de venda`;
       document.getElementById("kpi-faturamento").textContent = formatBRL(faturamento);
       document.getElementById("kpi-lucro").textContent = formatBRL(lucro);
       document.getElementById("kpi-margem").textContent = formatPct(margem);
       document.getElementById("kpi-gasto-producao").textContent = formatBRL(gastoProducao);
+      document.getElementById("kpi-gasto-energia").textContent = formatBRL(gastoEnergia);
+      document.getElementById("kpi-manut-falha").textContent = formatBRL(totalManutFalha);
+      document.getElementById("kpi-sub-manut-falha").textContent = `Manut.: ${formatBRL(totalManutencao)} • Falha: ${formatBRL(totalFalha)}`;
       document.getElementById("kpi-investimento").textContent = formatBRL(investimentoEstoque);
 
       renderMonthlyCharts();
